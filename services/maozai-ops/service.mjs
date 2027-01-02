@@ -1,3 +1,4 @@
+import { moduleMap } from "./module-map.mjs";
 import { rate, ratingFor } from "../feedback/ai/page-rating.mjs";
 import { pullFeed } from "./pull-feed.mjs";
 import { checkGrant, pass } from "../feedback/ai/operation-scope.mjs";
@@ -50,7 +51,11 @@ export function configFrom(dir, pages) {
   if (p.eventType !== source().eventType) deny();
   return c;
 }
-export function service(c, store, { login = deviceLogin(c), member = members(c), query = liveData } = {}) {
+export function service(
+  c,
+  store,
+  { login = deviceLogin(c), member = members(c), query = liveData, map = moduleMap } = {},
+) {
   const auth = sessions(store);
   let inFlight = 0;
   return async ({ op, id, session, pending, edits, operationSession, device, pair }) => {
@@ -151,11 +156,19 @@ export function service(c, store, { login = deviceLogin(c), member = members(c),
     try {
       const actor = await authorize(user, plan, policy, member);
       if (plan.source === "control" || plan.source === "order") {
+        const graph =
+          op === "view" &&
+          plan.source === "control" &&
+          plan.kind === "access" &&
+          edits &&
+          Object.keys(edits).length === 1 &&
+          typeof edits.moduleMap === "string" &&
+          /^(?:[a-f0-9]{40})?$/.test(edits.moduleMap);
         if (
           !c.controlFiles ||
           !c.ai?.access ||
           !["answer", "rate", "view"].includes(op) ||
-          (op === "view" && edits && Object.keys(edits).length)
+          (!graph && op === "view" && edits && Object.keys(edits).length)
         )
           deny(400);
         const subject = hash(actor);
@@ -172,6 +185,11 @@ export function service(c, store, { login = deviceLogin(c), member = members(c),
         const cfg = read(file),
           r = controlActor(cfg, subject);
         try {
+          if (graph) {
+            checkControl(cfg, r, "access");
+            if (plan.realm !== r.realm || plan.scope !== "dm:" + r.actor) deny();
+            return { status: 200, data: await map(edits.moduleMap) };
+          }
           if (op === "rate") {
             if (plan.source === "order") decision(cfg, r, id, undefined);
             else checkControl(cfg, r, plan.kind);

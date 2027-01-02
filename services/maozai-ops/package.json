@@ -8,6 +8,7 @@
     "deploy": "npm run build && wrangler deploy --keep-vars"
   },
   "dependencies": {
+    "@babel/parser": "7.28.5",
     "ws": "8.21.0",
     "zod": "3.25.76"
   }

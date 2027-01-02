@@ -214,3 +214,22 @@ test("revoking a group permission invalidates the existing live table and export
   save();
   await assert.rejects(run({ op: "view", id, session }));
 });
+test("the module map requires a live superadmin session on the owner's access page", async (t) => {
+  const { c, dir, open, p, save } = setup(t);
+  const { id } = await open("access", {});
+  const path = join(dir, "direct.json");
+  writeFileSync(path, JSON.stringify({ ...c, allowedConversations: [actor] }));
+  const run = service({ tenant: "corp", appId: "cli_test", chats: [], ai: c, controlFiles: [path] }, dir, {
+    login: { poll: async () => ({ open_id: "ou_test", tenant_key: "corp" }) },
+    map: async () => ({ revision: "verified" }),
+  });
+  const req = { op: "view", id, edits: { moduleMap: "" } };
+  await assert.rejects(run(req));
+  req.session = (await run({ op: "poll", id })).session;
+  assert.equal((await run(req)).data.revision, "verified");
+  await assert.rejects(run({ ...req, id: (await open("invite", {})).id }));
+  await assert.rejects(run({ ...req, edits: { moduleMap: "", extra: true } }));
+  p.routes.private.disabled = ["configuration"];
+  save();
+  await assert.rejects(run(req));
+});

@@ -37,7 +37,11 @@ function publish(dir, entry, css) {
   }
   writeFileSync(dir + "/" + entry + ".css", base + "\n" + css);
 }
-publish(ops, "app", styles("packages/templates/layout.css", "packages/templates/reports/journey.css"));
+publish(
+  ops,
+  "app",
+  styles("packages/templates/map/map.css", "packages/templates/layout.css", "packages/templates/reports/journey.css"),
+);
 writeFileSync(ops + "/index.html", shell());
 publish(assets, "gallery", styles("packages/templates/assets/styles.css"));
 const skill = "../services/maozai-assets/skill/maozai-assets";

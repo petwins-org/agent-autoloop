@@ -34,6 +34,11 @@ export function checkImports(path: string, source: string, errors: string[]) {
     if (isBuiltin(s)) return;
     if (["playwright", "vite", "@tailwindcss/vite"].includes(s) && path === "services/feedback/ai/bug-browser.mjs")
       return;
+    if (
+      s === "@babel/parser" &&
+      ["services/maozai-ops/module-scan.mjs", "services/maozai-ops/package.json"].includes(path)
+    )
+      return;
     if (s === "express" && ["services/feedback/ai/remote.mjs", "services/feedback/ai/package.json"].includes(path))
       return;
     if (

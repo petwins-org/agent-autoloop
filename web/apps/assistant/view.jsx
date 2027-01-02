@@ -206,7 +206,7 @@ export function View({ request }) {
       <Suspense fallback={<PageState name="助手" title="正在载入管理页" />}>
         <Controls
           evaluation={evaluation}
-          {...{ screen, theme, logout, busy, load }}
+          {...{ screen, theme, logout, busy, load, request, problem }}
           answer={async (edits) => {
             const n = ++seq.current;
             setBusy(true);

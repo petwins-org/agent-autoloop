@@ -1,0 +1,97 @@
+.map-page {
+  max-width: 1680px;
+  margin: auto;
+  padding: 18px 3vw;
+}
+.map-page small,
+.map-page p,
+.map-page details {
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.7;
+}
+.map-top,
+.map-toolbar,
+.map-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.map-top {
+  justify-content: space-between;
+}
+.map-page h1 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -0.6px;
+}
+.map-page h3 {
+  font-size: 15px;
+  margin: 20px 0 8px;
+}
+.map-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 285px;
+  overflow: hidden;
+  margin: 16px 0 10px;
+}
+.map-stage {
+  position: relative;
+  min-width: 0;
+  background: radial-gradient(var(--edge) 0.85px, transparent 0.95px) 0 0/18px 18px;
+}
+.map-stage,
+.map-card aside {
+  height: max(480px, calc(100svh - 245px));
+}
+.map-card aside {
+  border-left: 1px solid var(--edge);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 18px;
+}
+.map-card aside small {
+  display: block;
+}
+.map-card aside summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.map-card aside a {
+  color: var(--text-color-kumo-link);
+}
+.map-peer {
+  border-bottom: 1px solid var(--edge);
+  padding: 12px 0;
+}
+.map-peer small {
+  margin-top: 5px;
+}
+.map-graph {
+  position: absolute;
+  inset: 0;
+}
+.map-tools {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  gap: 4px;
+}
+@media (max-width: 840px) {
+  .map-card {
+    grid-template-columns: 1fr;
+  }
+  .map-stage {
+    height: 56svh;
+  }
+  .map-card aside {
+    border-left: none;
+    border-top: 1px solid var(--edge);
+    height: auto;
+    max-height: 46svh;
+  }
+  .map-top h1 {
+    font-size: 20px;
+  }
+}

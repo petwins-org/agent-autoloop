@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Select } from "@cloudflare/kumo/components/select";
 import { Input } from "@cloudflare/kumo/components/input";
@@ -450,7 +450,8 @@ function Permissions({ matrix, preview, meta, submit, busy }) {
 function previewModeKey(matrix, p) {
   return Object.keys(matrix.permissions).find((k) => matrix.permissions[k] === p.permission);
 }
-export default function Controls({ screen, theme, logout, busy, load, answer, evaluation }) {
+const ModuleMap = lazy(() => import("./map/index.jsx"));
+export default function Controls({ request, problem, screen, theme, logout, busy, load, answer, evaluation }) {
   const {
     Notice: meta,
     InvitationDraft: draft,
@@ -465,6 +466,28 @@ export default function Controls({ screen, theme, logout, busy, load, answer, ev
       return () => clearTimeout(t);
     }
   }, [message]);
+  const [mapping, setMapping] = useState(location.hash === "#modules");
+  useEffect(() => {
+    const sync = () => setMapping(location.hash === "#modules");
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const canMap = matrix && request && !request.operation && !meta.isolated;
+  if (canMap && mapping)
+    return (
+      <Suspense fallback="正在加载模块图…">
+        <ModuleMap
+          problem={problem}
+          request={request}
+          theme={theme}
+          logout={logout}
+          exit={() => {
+            history.replaceState(null, "", location.pathname);
+            setMapping(false);
+          }}
+        />
+      </Suspense>
+    );
   const submit = async (op, body) => {
     try {
       await answer({ op, rev: meta.rev, body });
@@ -485,7 +508,21 @@ export default function Controls({ screen, theme, logout, busy, load, answer, ev
         theme={theme}
         name="助手"
         logout={logout}
-        actions={btn("刷新", ArrowClockwiseIcon, () => load({}), busy, "ghost")}
+        actions={
+          <>
+            {canMap && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  location.hash = "modules";
+                }}
+              >
+                模块图
+              </Button>
+            )}
+            {btn("刷新", ArrowClockwiseIcon, () => load({}), busy, "ghost")}
+          </>
+        }
       />
       <main className={"canvas desk " + (batch ? "" : "document")}>
         <h1>{meta.detail ? meta.detail.title : matrix ? "权限管理" : batch ? "批次详情" : "邀请码管理"}</h1>

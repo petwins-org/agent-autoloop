@@ -120,7 +120,7 @@ test("a bad hub receipt, disabled scope or external address never acknowledges d
   );
 });
 
-test("personal hooks bind the key, repository and owner; only new PRs wake the reconciler", async () => {
+test("personal hooks bind the key, repository and owner; status signals cannot impersonate new PRs", async () => {
   const rows = [];
   const personal = { 73: { owner: 21, repo: "dev/app" } };
   const hooks = {
@@ -153,8 +153,7 @@ test("personal hooks bind the key, repository and owner; only new PRs wake the r
     assert.equal(await status({ ...pr, repository: { ...repository, ...change } }), 403);
   assert.equal(await status({ hook_id: 8, repository }, "ping"), 204);
   assert.equal(await status(pr, "push"), 204);
-  assert.equal(await status({ ...pr, action: "synchronize" }), 204);
-  assert.equal(await status({ ...pr, action: "closed" }), 204);
+
   assert.equal(rows.length, 0);
   assert.equal(await status(pr), 202);
   assert.equal(rows.length, 1);
@@ -163,6 +162,14 @@ test("personal hooks bind the key, repository and owner; only new PRs wake the r
   const item = rows[0];
   const event = asEvent(item, catalog, personal);
   assert.equal(event.type, "watch.pull_request.opened");
+  for (const kind of ["pull_request", "pull_request_review", "check_suite", "check_run", "status"]) {
+    assert.equal(await status({ ...pr, action: kind === "pull_request" ? "closed" : "completed" }, kind), 202);
+    const update = asEvent(rows.at(-1), catalog, personal);
+    assert.equal(update.type, "watch.refresh.updated");
+    assert.notEqual(update.id, event.id);
+    assert.throws(() => asEvent(rows.at(-1), catalog, {}));
+    assert.ok(!JSON.stringify(rows.at(-1)).includes("private"));
+  }
   assert.equal(event.link, "https://github.com/dev/app/pull/4");
   assert.equal(asEvent({ ...item, id: crypto.randomUUID() }, catalog, personal).id, event.id);
   assert.throws(() => asEvent(item, catalog));

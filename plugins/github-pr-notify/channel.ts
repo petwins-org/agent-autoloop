@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { deliver } from "@agent-autoloop/feishu-adapter/cli";
 import { Digest, checkPulls } from "./digest.ts";
 import { jobFile } from "@agent-autoloop/platform-core/rbac";
@@ -48,18 +50,24 @@ export default async function channel({ hub, options, signal, log }: Context) {
       (url) => avatars.resolve(url),
     );
   }
-  let next = Date.now() + 60000;
+  let next = Date.now() + 5000,
+    last = 0,
+    earliest = 0;
+  const signalPath = join(readConfig(file).stateDir, "pull-refresh");
   while (!signal.aborted) {
-    if (Date.now() >= next) {
-      next = Date.now() + 120000;
-      try {
+    try {
+      const mark = statSync(signalPath, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+      if (Date.now() >= next || (mark !== last && Date.now() >= earliest)) {
+        last = mark;
+        earliest = Date.now() + 15000;
+        next = Date.now() + 120000;
         const c = readConfig(file);
         if (c.enabled && c.viewStore) await digest(c).refresh((rows) => checkPulls(c, rows));
-      } catch (error) {
-        log("PR 状态刷新失败：" + String(error).slice(0, 250));
       }
+    } catch (error) {
+      log("PR 状态刷新失败：" + String(error).slice(0, 250));
     }
-    const { card } = await hub.nextCard(50);
+    const { card } = await hub.nextCard(5);
     if (!card) continue;
     try {
       const c = readConfig(file);
@@ -70,7 +78,8 @@ export default async function channel({ hub, options, signal, log }: Context) {
           throw Error("通道拒绝非 PR 通知");
         const d = digest(c);
         if (card.ref) validatePR(c, payload);
-        const ref = card.ref ?? (await d.add(payload, card.id));
+        const ref = card.ref ?? (await d.add({ ...payload, readiness: "unknown" }, card.id));
+        if (!card.ref) next = Math.min(next, Date.now() + 3000);
         await hub.delivered(card.id, card.version, ref);
         continue;
       }

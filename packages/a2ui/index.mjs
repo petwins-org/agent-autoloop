@@ -4,4 +4,4 @@ export { reportSections, messageView, resourceView, reportView, withReportLink }
 export { pullRequestViews } from "./pr-view.mjs";
 export { pullRequestNotice, issueCreatedView, issueResultView } from "./github-view.mjs";
 export { saveView, loadView } from "./artifacts.mjs";
-export { pullDigest } from "./github-view.mjs";
+export { pullDigest, pullStatus } from "./github-view.mjs";

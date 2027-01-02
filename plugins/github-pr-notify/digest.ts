@@ -2,13 +2,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pullStatus } from "@agent-autoloop/a2ui";
 import { origin, savePlan } from "@agent-autoloop/a2ui/pages";
 import { pullDigest, renderA2ui } from "@agent-autoloop/feishu-adapter";
 import { key, validatePR, run, type PR, type Config } from "./core.ts";
 
 const minute = 60000,
   day = 1440 * minute;
-type Row = PR & { activity?: number };
+type Row = PR & { activity?: number; lastKnown?: PR["readiness"] };
 type Batch = {
   attempt?: { hash: string; at: number };
   layout?: number;
@@ -23,7 +24,7 @@ type State = { groups: Batch[]; offset: number; history?: PR[] };
 type Send = (card: any, key: string, ref: string | null) => Promise<string>;
 const activity = (p: Row) => p.activity ?? Date.parse(p.createdAt);
 const newest = (a: Row, b: Row) => activity(b) - activity(a);
-const status = (p: PR) => (p.mergedAt ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open");
+
 const layout = 3;
 const windowMs = 30 * minute;
 export class Digest {
@@ -122,11 +123,12 @@ export class Digest {
       .flatMap((b) => b.rows)
       .filter((p) => !p.mergedAt && this.c.repositories.includes(p.repo));
     const eligible = [...new Map(tracked.map((p) => [key(p), p])).values()];
-    const offset = this.state.offset % Math.max(1, eligible.length);
+    const offset = eligible.length <= 40 ? 0 : this.state.offset % eligible.length;
     const batch = eligible.slice(offset, offset + 40);
     const updates = new Map((batch.length ? await query(batch) : []).map((p) => [key(p), p]));
-    this.state.offset = offset + batch.length;
-    let changed = eligible.length > 40;
+    const nextOffset = offset + batch.length >= eligible.length ? 0 : offset + batch.length;
+    let changed = this.state.offset !== nextOffset;
+    this.state.offset = nextOffset;
     // Only transitions of a previously announced PR create activity. Keep the
     // original creation time for the detail page and the original order on old cards.
     const transitions: { p: PR; time: number }[] = [];
@@ -140,17 +142,26 @@ export class Digest {
       )
         continue;
       const value = validatePR(this.c, next);
-      const moved = status(p) !== status(value);
-      if (!moved && p.title === value.title) continue;
+      const moved = pullStatus(p) !== pullStatus(value);
+      // Unknown is visible on the card, but never erases the baseline for the next window.
+      const previous = p.readiness === "unknown" ? p.lastKnown : p.readiness;
+      const checkingOpen = !p.draft && p.state === "open" && value.state === "open" && !value.draft;
+      const transition = checkingOpen
+        ? !!previous && value.readiness !== "unknown" && previous !== value.readiness
+        : moved;
+      const lastKnown = checkingOpen && value.readiness === "unknown" ? previous : undefined;
+      if (!moved && p.title === value.title && p.readiness === value.readiness && p.updatedAt === value.updatedAt)
+        continue;
       for (const group of groups) {
         const i = group.rows.findIndex((row) => key(row) === key(p));
         if (i < 0) continue;
-        group.rows[i] = { ...value, activity: activity(group.rows[i]) };
-        group.dirty = true;
+        group.rows[i] = { ...value, lastKnown, activity: activity(group.rows[i]) };
+        group.dirty ||= moved || p.title !== value.title;
       }
       changed = true;
-      if (moved) {
-        const event = Date.parse(value.mergedAt ?? value.updatedAt ?? "");
+      if (transition) {
+        // A check run can change without advancing the PR timestamp.
+        const event = Date.parse(value.mergedAt ?? (value.updatedAt !== p.updatedAt ? value.updatedAt : null) ?? "");
         const time = Number.isFinite(event) && event >= Date.parse(p.createdAt) && event <= now ? event : now;
         if (now - time < 14 * day) transitions.push({ p: value, time });
       }
@@ -174,6 +185,21 @@ export class Digest {
   }
 }
 
+export function readinessOf(v: any): PR["readiness"] {
+  const merge = v.mergeStateStatus,
+    commit = v.commits?.nodes?.[0]?.commit,
+    check = commit?.statusCheckRollup?.state;
+  if (merge === "DIRTY") return "conflict";
+  if (v.reviewDecision === "CHANGES_REQUESTED") return "changes";
+  if (check === "ERROR" || check === "FAILURE") return "failed";
+  if (check === "PENDING" || check === "EXPECTED") return "pending";
+  if (v.reviewDecision === "REVIEW_REQUIRED" || v.reviewRequests?.totalCount > 0) return "review";
+  if (["BLOCKED", "BEHIND", "UNSTABLE"].includes(merge)) return "blocked";
+  if (["CLEAN", "HAS_HOOKS"].includes(merge) && commit && (commit.statusCheckRollup === null || check === "SUCCESS"))
+    return "ready";
+  return "unknown";
+}
+
 // One bounded query across repositories, including repositories without a recent opening.
 export async function checkPulls(c: Config, rows: PR[]) {
   const fields = rows.map((p, i) => {
@@ -187,7 +213,7 @@ export async function checkPulls(c: Config, rows: PR[]) {
       JSON.stringify(name) +
       "){databaseId nameWithOwner pullRequest(number:" +
       p.number +
-      "){number state isDraft mergedAt updatedAt title headRefName}}"
+      "){number state isDraft mergedAt updatedAt title headRefName mergeStateStatus reviewDecision reviewRequests(first:1){totalCount} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}"
     );
   });
   const raw = await run(
@@ -217,6 +243,7 @@ export async function checkPulls(c: Config, rows: PR[]) {
         title: v.title,
         state: v.state === "OPEN" ? "open" : "closed",
         draft: v.isDraft,
+        readiness: readinessOf(v),
         mergedAt: v.mergedAt,
         updatedAt: v.updatedAt,
       }),

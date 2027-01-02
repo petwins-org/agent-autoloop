@@ -7,6 +7,23 @@ export const time = (iso) => {
   return new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
 };
 
+const readinessLabels = new Map([
+  ["ready", "待合并"],
+  ["unknown", "核对中"],
+  ["pending", "检查中"],
+  ["failed", "检查失败"],
+  ["changes", "需修改"],
+  ["review", "待审查"],
+  ["conflict", "有冲突"],
+  ["blocked", "暂不可合并"],
+]);
+export function pullStatus(p) {
+  if (p.mergedAt) return "已合并";
+  if (p.state === "closed") return "已关闭";
+  if (p.draft) return "草稿";
+  return readinessLabels.get(p.readiness) ?? "待合并";
+}
+
 export function githubItem(kind, repository, item) {
   const author = item.author || "未知";
   const validAuthor = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?:\[bot\])?$/.test(author);
@@ -21,16 +38,7 @@ export function githubItem(kind, repository, item) {
         ? `https://github.com/apps/${author.slice(0, -5)}`
         : `https://github.com/${author}`,
     avatarUrl: canonicalAvatarUrl(item.avatarUrl),
-    status:
-      item.state === "closed"
-        ? item.mergedAt
-          ? "已合并"
-          : "已关闭"
-        : kind === "issue"
-          ? "待处理"
-          : item.draft
-            ? "草稿"
-            : "待合并",
+    status: kind === "issue" ? (item.state === "closed" ? "已关闭" : "待处理") : pullStatus(item),
     dates: `创建：${time(item.createdAt)}\n更新：${time(item.updatedAt)} · 上海时间`,
   };
 }

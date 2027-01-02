@@ -13,6 +13,13 @@ const label = (content) => ({ tag: "div", text: { tag: "plain_text", content, te
 
 const statusTags = new Map([
   ["待合并", "green"],
+  ["检查失败", "red"],
+  ["检查中", "blue"],
+  ["核对中", "grey"],
+  ["需修改", "orange"],
+  ["有冲突", "red"],
+  ["待审查", "yellow"],
+  ["暂不可合并", "orange"],
   ["草稿", "blue"],
   ["已关闭", "grey"],
   ["已合并", "purple"],

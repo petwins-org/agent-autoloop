@@ -21,7 +21,9 @@ export type Config = {
   profile: string;
   chatId: string;
 };
+const readiness = ["failed", "pending", "changes", "review", "conflict", "ready", "unknown", "blocked"] as const;
 export type PR = {
+  readiness?: (typeof readiness)[number];
   identity?: string;
   repo: string;
   number: number;
@@ -158,6 +160,7 @@ export function validatePR(c: Config, data: any): PR {
     ...(typeof data.identity === "string" && (/^id:\d+$/.test(data.identity) || REPO.test(data.identity))
       ? { identity: data.identity }
       : {}),
+    ...(readiness.includes(data.readiness) ? { readiness: data.readiness } : {}),
     repo: data.repo.toLowerCase(),
     number: data.number,
     title: text(data.title, 300),

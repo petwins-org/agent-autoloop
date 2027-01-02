@@ -261,3 +261,71 @@ test("a missing send receipt cannot hide a later status change in the same batch
   assert.match(JSON.stringify(patched[0]), /pull\/2/);
   assert.equal(await open().add(pr(2, 31), 2, at + 34 * 60000), "om_existing");
 });
+
+test("a persisted offset cannot hide a newer merge after restart with fewer than 40 PRs", async (t) => {
+  const { open, calls } = setup(t);
+  await open().add(pr(1, 0), 1, at);
+  const old = open();
+  old.state.offset = 1;
+  old.save();
+  await open().add(pr(2, 1), 2, at + 60000);
+  await open().refresh(
+    async (rows) =>
+      rows.map((p) => (p.number === 2 ? { ...p, state: "closed", mergedAt: new Date(at + 120000).toISOString() } : p)),
+    at + 120000,
+  );
+  assert.match(JSON.stringify(calls.at(-1).content), /已合并/);
+  assert.equal(calls.length, 3);
+});
+test("first check backfills the original message, later check-only transitions reuse one new window", async (t) => {
+  const { open, calls } = setup(t);
+  await open().add({ ...pr(1, 0), readiness: "unknown", updatedAt: new Date(at).toISOString() }, 1, at);
+  for (const [i, readiness] of (["failed", "pending", "ready", "ready"] as const).entries()) {
+    await open().refresh(async (rows) => rows.map((p) => ({ ...p, readiness })), at + (40 + i) * 60000);
+    if (!i) {
+      assert.equal(calls.length, 2);
+      assert.match(JSON.stringify(calls[1].content), /检查失败/);
+    }
+  }
+  assert.equal(calls.filter((c) => !c.ref).length, 2);
+  assert.equal(calls.length, 6);
+  for (const g of open().state.groups) assert.equal(g.rows.length, 1);
+  assert.match(JSON.stringify(calls.at(-1).content), /待合并/);
+});
+test("rollup failures, reviews and merge restrictions take priority over green readiness", async () => {
+  const { readinessOf } = await import("../plugins/github-pr-notify/digest.ts");
+  const base = {
+    mergeStateStatus: "CLEAN",
+    reviewRequests: { totalCount: 0 },
+    commits: { nodes: [{ commit: { statusCheckRollup: null } }] },
+  };
+  for (const [fields, expected] of [
+    [{}, "ready"],
+    [{ mergeStateStatus: "DIRTY" }, "conflict"],
+    [{ reviewDecision: "CHANGES_REQUESTED" }, "changes"],
+    [{ reviewRequests: { totalCount: 1 } }, "review"],
+    [{ mergeStateStatus: "BLOCKED" }, "blocked"],
+    [{ mergeStateStatus: "UNKNOWN" }, "unknown"],
+    [{ mergeStateStatus: "UNSTABLE" }, "blocked"],
+  ] as const)
+    assert.equal(readinessOf({ ...base, ...fields }), expected);
+  for (const state of ["PENDING", "FAILURE", "SUCCESS"])
+    assert.equal(
+      readinessOf({
+        ...base,
+        mergeStateStatus: state === "SUCCESS" ? "CLEAN" : "UNSTABLE",
+        commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] },
+      }),
+      state === "PENDING" ? "pending" : state === "FAILURE" ? "failed" : "ready",
+    );
+});
+
+test("an indeterminate rollup cannot erase the last known result across restarts and windows", async (t) => {
+  const { open, calls } = setup(t);
+  await open().add({ ...pr(1, 0), readiness: "ready" }, 1, at);
+  for (const [i, readiness] of (["unknown", "ready", "unknown", "failed"] as const).entries()) {
+    await open().refresh(async (rows) => rows.map((p) => ({ ...p, readiness })), at + (40 + i) * 60000);
+    assert.equal(calls.filter((c) => !c.ref).length, i === 3 ? 2 : 1);
+  }
+  assert.match(JSON.stringify(calls.at(-1).content), /检查失败/);
+});

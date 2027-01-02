@@ -29,6 +29,7 @@ test("development feed is live, group scoped and read only", async (t) => {
     number: 3,
     title: "真实标题",
     state: "open",
+    readiness: "failed",
     author: "Sam",
     createdAt: "2027-01-01T00:00:00Z",
   };
@@ -48,6 +49,7 @@ test("development feed is live, group scoped and read only", async (t) => {
   assert.equal(r.data.live, true);
   assert.equal(JSON.stringify(r).match(/真实标题/g)?.length, 1);
   assert.match(JSON.stringify(r), /历史记录/);
+  assert.match(JSON.stringify(r), /检查失败/);
   assert.doesNotMatch(JSON.stringify(r), /secret/);
   row.state = "closed";
   save();

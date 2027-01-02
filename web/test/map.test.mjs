@@ -50,3 +50,13 @@ test("orthogonal paths preserve reciprocal edges, including on a narrow canvas",
     assert.notDeepEqual(paths[0].line, paths[1].line.toReversed());
   }
 });
+
+// A recent snapshot can contain an old supervisor record or a stale peer.
+test("a stale heartbeat cannot identify a current owner", async () => {
+  const { observedFleet } = await import("../packages/templates/map/graph.mjs");
+  const state = { at: 100000, owner: "mini", peers: [{ id: "mini", at: 99999 }] };
+  assert.equal(observedFleet(state, 100001).owner, "mini");
+  assert.equal(observedFleet(state, 145000).owner, null);
+  assert.equal(observedFleet({ ...state, at: 145000 }, 145000).owner, null);
+  assert.equal(observedFleet(state, 145000).peers[0].stale, true);
+});

@@ -1,3 +1,4 @@
+import { inventory } from "./inventory.mjs";
 import { Worker } from "node:worker_threads";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -34,5 +35,10 @@ export async function moduleMap(known) {
   const state = await readFile(join(homedir(), ".local/share/autoloop-fleet/status.json"), "utf8")
     .then((s) => publicState(JSON.parse(s)))
     .catch(() => null);
-  return { revision: graph.sha, graph: known === graph.sha ? undefined : graph, state };
+  return {
+    revision: graph.sha,
+    graph: known === graph.sha ? undefined : graph,
+    state,
+    inventory: await inventory(state).catch(() => null),
+  };
 }

@@ -226,3 +226,8 @@ export async function invokeJob(binding, id, ref, operation) {
     );
   }
 }
+
+// Return copies so a reader cannot mutate the policy used by decide().
+export function roleCatalog() {
+  return Object.entries(roles).map(([id, label]) => ({ id, label, rights: [...rights[id]] }));
+}

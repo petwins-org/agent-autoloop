@@ -1,3 +1,4 @@
+import { Panorama } from "./inventory.jsx";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { Button } from "@cloudflare/kumo/components/button";
 import { Input } from "@cloudflare/kumo/components/input";
@@ -6,7 +7,7 @@ import { LayerCard } from "@cloudflare/kumo/components/layer-card";
 import { Tabs } from "@cloudflare/kumo/components/tabs";
 import { MinusIcon, PlusIcon, CornersOutIcon, ArrowLeftIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { Header } from "@maozai/ui";
-import { name, project } from "./graph.mjs";
+import { name, project, observedFleet } from "./graph.mjs";
 import { mount } from "./canvas.mjs";
 
 const tabs = [
@@ -15,10 +16,10 @@ const tabs = [
   { value: "near", label: "局部关系" },
 ];
 const machine = (id) => ({ mini: "Mac mini", book: "MacBook" })[id] || "未知";
-const time = (t) => new Date(t).toLocaleTimeString("zh-CN");
+const time = (t) => new Date(t).toLocaleString("zh-CN");
 function Fleet({ state, revision }) {
   if (!state) return <p>暂时无法读取节点状态</p>;
-  const stale = Date.now() - state.at > 45000;
+  const stale = state.stale;
   return (
     <>
       <h3>双机状态</h3>
@@ -29,7 +30,7 @@ function Fleet({ state, revision }) {
         <div className="map-peer" key={p.id}>
           <b>{machine(p.id)}</b>{" "}
           <Badge variant="secondary">
-            {stale || Date.now() - p.at > 45000 ? "上报延迟" : p.id === state.owner ? "主节点" : "协作节点"}
+            {p.stale ? "上报延迟，状态未知" : !state.owner ? "主从未知" : p.id === state.owner ? "主节点" : "协作节点"}
           </Badge>
           <small>
             {p.running?.slice(0, 9) || "无运行版本"} · {time(p.at)} · 日志 {p.cursor}
@@ -213,14 +214,14 @@ export default function ModuleMap({ request, theme, logout, exit, problem }) {
       handle,
       graph;
     const title = document.title;
-    document.title = "AutoLoop 模块图 · 猫在助手";
+    document.title = "AutoLoop 系统全景 · 猫在助手";
     async function poll() {
       try {
         const response = await request("view", { moduleMap: graph?.sha || "" });
         if (stop) return;
         graph = response.graph || graph;
         if (!graph || graph.sha !== response.revision) throw Error("invalid_graph");
-        set({ graph, state: response.state });
+        set({ graph, state: response.state, inventory: response.inventory });
         fail(false);
       } catch (e) {
         if (stop) return;
@@ -258,10 +259,28 @@ export default function ModuleMap({ request, theme, logout, exit, problem }) {
         </p>
       )}
       {data ? (
-        <Explorer {...data} state={error ? null : data.state} theme={theme} />
+        <Dashboard data={data} theme={theme} error={error} />
       ) : (
         !error && <p className="canvas">正在读取模块关系…</p>
       )}
     </>
+  );
+}
+
+export function Dashboard({ data, theme, error, snapshot = false }) {
+  const state = error ? null : observedFleet(data.state, data.inventory?.sampled);
+  return (
+    <Panorama
+      data={error ? null : data.inventory}
+      state={state}
+      snapshot={snapshot}
+      runtime={
+        <LayerCard className="inv-card">
+          <Fleet state={state} revision={data.graph.sha} />
+        </LayerCard>
+      }
+    >
+      <Explorer graph={data.graph} state={state} theme={theme} />
+    </Panorama>
   );
 }

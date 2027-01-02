@@ -16,4 +16,5 @@ export function pullRequestNotice(pr: {
 }): any;
 export function issueCreatedView(repository: string, issue: any): any;
 export function issueResultView(result: any): any;
+export function pullStatus(pr: unknown): string;
 export function pullDigest(rows: unknown[], start: number, url: string): any;

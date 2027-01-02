@@ -2,6 +2,7 @@ import { change } from "./bug-change.mjs";
 // Only signed, bounded, scope-checked metadata is allowed into durable storage.
 const reply = (status) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 const delivery = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const checks = new Set(["check_run", "check_suite", "status"]);
 const events = new Set([
   "repository",
   "push",
@@ -104,6 +105,16 @@ export default {
         if (!item) return reply(400);
         return push(box(), { ...item, owner: hook.owner, bug });
       }
+      if (personal && (checks.has(kind) || kind === "pull_request" || kind === "pull_request_review")) {
+        return push(box(), {
+          id,
+          owner: hook.owner,
+          repo: hook.repo,
+          repositoryId: r.id,
+          type: "watch.refresh.updated",
+          bug,
+        });
+      }
       if (!bug) return reply(204);
       return push(box(), {
         id,
@@ -126,6 +137,14 @@ export default {
       body?.repository?.full_name?.split("/")[0]?.toLowerCase() !== env.ORG_LOGIN?.toLowerCase()
     )
       return reply(403);
+    if (checks.has(kind) && Number.isSafeInteger(body.repository.id))
+      return push(box(), {
+        id,
+        org,
+        repo: body.repository.full_name,
+        repositoryId: body.repository.id,
+        type: "watch.refresh.updated",
+      });
     const item = metadata(body, kind, id, org);
     if (!item) return reply(204);
     return push(box(), item);

@@ -1,5 +1,6 @@
 // Only a hub receipt removes a delivery. The local policy controls which job can use this source.
-import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { Agent } from "node:https";
 import WebSocket from "ws";
 import { jobFile } from "../../platforms/core/rbac.mjs";
@@ -14,15 +15,17 @@ export function asEvent(item, catalog, personal) {
     /^[0-9a-f-]{36}$/i.test(id)
   )
     return { id: "watch:" + id, type, subject: "org:" + org, summary: "GitHub 组织连接检查" };
+  const refresh = type === "watch.refresh.updated";
   if (
     !Number.isSafeInteger(repositoryId) ||
     repositoryId < 1 ||
     typeof repo !== "string" ||
     !/^[\w-]+\/[a-zA-Z0-9_.-]{1,100}$/.test(repo) ||
     typeof type !== "string" ||
-    !/^watch\.(repository|push|pull_request|pull_request_review|pull_request_review_comment|issue_comment)\.[a-z_]{1,24}$/.test(
-      type,
-    ) ||
+    (!refresh &&
+      !/^watch\.(repository|push|pull_request|pull_request_review|pull_request_review_comment|issue_comment)\.[a-z_]{1,24}$/.test(
+        type,
+      )) ||
     typeof id !== "string" ||
     !/^[0-9a-f-]{36}$/i.test(id) ||
     (number !== undefined && (!Number.isSafeInteger(number) || number < 1)) ||
@@ -37,8 +40,7 @@ export function asEvent(item, catalog, personal) {
       !Number.isSafeInteger(item.owner) ||
       allowed?.owner !== item.owner ||
       allowed.repo !== repo ||
-      type !== "watch.pull_request.opened" ||
-      !number
+      (!refresh && (type !== "watch.pull_request.opened" || !number))
     )
       throw Error("bad_event");
   } else if (
@@ -48,7 +50,7 @@ export function asEvent(item, catalog, personal) {
   )
     throw Error("bad_event");
   return {
-    id: scoped ? "watch:pr:" + repositoryId + ":" + number : "watch:" + id,
+    id: scoped && !refresh ? "watch:pr:" + repositoryId + ":" + number : "watch:" + id,
     type,
     subject: "repo:" + repositoryId + (number ? "#" + number : ""),
     summary: repo + (number ? " #" + number : ""),
@@ -149,8 +151,9 @@ export function listen(file) {
         if (item) {
           jobFile(config, "pr", "pulls");
           const { personal } = read(file);
+          const pr = read(config);
           if (item.type !== "watch.bug.changed") {
-            const receipt = await accept({ ...read(config), personal }, item);
+            const receipt = await accept({ ...pr, personal }, item);
             console.log("accepted", item.type, receipt);
           }
           if (item.bug) {
@@ -159,6 +162,18 @@ export function listen(file) {
             const { forwardChange } = await import("../feedback/ai/bug-events.mjs");
             const receipt = await forwardChange(read(path), item);
             if (receipt) console.log("accepted", "watch.bug.changed", receipt);
+          }
+          if (
+            pr.viewStore &&
+            ((item.type === "watch.bug.changed" && item.bug?.sha) ||
+              /^watch\.(refresh|pull_request|pull_request_review|push)\./.test(item.type))
+          ) {
+            // Wake only. The channel independently checks its authorized PRs on GitHub.
+            try {
+              writeFileSync(join(pr.stateDir, "pull-refresh"), item.id, { mode: 0o600 });
+            } catch {
+              console.error("refresh_signal_failed");
+            }
           }
           if (ws.readyState === 1) ws.send("ack:" + item.id);
         }

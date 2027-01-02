@@ -1,5 +1,6 @@
+import { dirname, join } from "node:path";
 import { serviceCapabilities } from "./operations.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { granted } from "./grants.mjs";
 const adapters = new Map();
 export function platform(id) {
@@ -107,4 +108,11 @@ export async function identity(eventType) {
   const p = source(eventType);
   if (!p.capabilities.includes("pages")) throw Error("platform_permission_denied");
   return import("../" + p.id + "/identity.mjs");
+}
+
+export function platformCatalog() {
+  const dir = dirname(import.meta.dirname);
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, "platform.json")))
+    .map((d) => platform(d.name));
 }

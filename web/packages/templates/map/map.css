@@ -95,3 +95,142 @@
     font-size: 20px;
   }
 }
+.inventory {
+  width: min(1380px, 94vw);
+  margin: 24px auto;
+}
+.inv-head,
+.inv-title,
+.inv-row,
+.inv-summary,
+.inv-card summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.inv-head {
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.inv-head h1 {
+  font-size: 26px;
+  letter-spacing: -1px;
+  margin: 0;
+}
+.inv-head small,
+.inv-card p,
+.inv-card footer,
+.inv-row span,
+.inv-card summary span {
+  color: var(--sub);
+  font-size: 13px;
+}
+.inv-tabs {
+  max-width: 100%;
+  overflow: auto;
+}
+.inv-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+.inv-card {
+  padding: 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--sheet);
+}
+.inv-title {
+  margin-bottom: 14px;
+}
+.inv-title h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.inv-card h3 {
+  font-size: 14px;
+  margin: 20px 0 6px;
+}
+.inv-card p,
+.inv-card footer {
+  line-height: 1.75;
+}
+.inv-card footer {
+  margin-top: 20px;
+}
+.inv-card summary,
+.inv-row {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.inv-card summary {
+  cursor: pointer;
+}
+.inv-card summary b {
+  flex: 1;
+}
+.inv-card summary:after {
+  content: "＋";
+  color: var(--sub);
+}
+.inv-card details[open] > summary:after {
+  content: "−";
+}
+.inv-detail {
+  padding: 12px;
+  background: var(--color-kumo-canvas);
+  font-size: 13px;
+  line-height: 1.9;
+}
+.inv-detail p {
+  margin: 3px 0;
+}
+.inv-summary {
+  flex-wrap: wrap;
+  margin: 22px 0;
+  background: var(--sheet);
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.inv-runtime small {
+  display: block;
+}
+.inventory .map-page {
+  padding: 0;
+}
+@media (max-width: 990px) {
+  .inv-grid {
+    grid-template-columns: 1fr;
+  }
+  .inv-card {
+    padding: 16px;
+  }
+  .inv-tabs [role="tab"] {
+    white-space: nowrap;
+  }
+  .inv-summary {
+    justify-content: flex-start;
+  }
+}
+
+.inv-card .inv-ok {
+  color: var(--text-color-kumo-success);
+}
+.inv-ok::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.inv-card details[open] summary {
+  color: var(--text-color-kumo-link);
+}
+.inv-card summary:hover {
+  background: var(--color-kumo-canvas);
+}

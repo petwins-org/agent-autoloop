@@ -72,3 +72,12 @@ const labels = {
   "platforms/wecom": "企业微信",
   "platforms/webhooks": "事件接入",
 };
+
+export function observedFleet(state, sampled) {
+  if (!state) return null;
+  const fresh = (at) => Number.isFinite(at) && sampled >= at && sampled - at < 45000;
+  const stale = !fresh(state.at);
+  const peers = state.peers.map((p) => ({ ...p, stale: stale || !fresh(p.at) }));
+  const owner = peers.some((p) => p.id === state.owner && !p.stale) ? state.owner : null;
+  return { ...state, owner, peers, stale };
+}

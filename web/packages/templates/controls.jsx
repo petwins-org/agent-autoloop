@@ -517,7 +517,7 @@ export default function Controls({ request, problem, screen, theme, logout, busy
                   location.hash = "modules";
                 }}
               >
-                模块图
+                系统全景
               </Button>
             )}
             {btn("刷新", ArrowClockwiseIcon, () => load({}), busy, "ghost")}

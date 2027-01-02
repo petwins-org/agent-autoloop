@@ -245,3 +245,24 @@ export function managementTool(register, z, c, inbox, scope, controls) {
     false,
   );
 }
+
+export function permissionLabel(key) {
+  return (
+    names[key] ??
+    {
+      chat: "对话",
+      self: "查看本人权限",
+      notify: "发送通知",
+      receive: "接收消息",
+      roles: "分配角色",
+      configuration: "配置管理",
+      business: "业务管理",
+      audit: "审计",
+      jobs: "任务管理",
+      review: "交互复盘",
+      develop: "助手自我开发",
+      provision: "开通服务",
+    }[key] ??
+    key
+  );
+}

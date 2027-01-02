@@ -35,7 +35,12 @@ REVOKE ALL ON creation_push.account_details FROM PUBLIC, petwins_creation_delive
 CREATE OR REPLACE VIEW creation_push.cards WITH (security_barrier=true) AS
  SELECT p.id,p.revision,p.ref,p.delivered,p.attempted,p.expired,p.delay,q.rendered,d.*
  FROM creation_push.pending p JOIN creation_push.queue q ON p.id=q.id
- JOIN creation_push.account_details d ON d.session_id=q.session_id;
+ -- Keep history and telemetry correlated with each eligible queue row. Without
+ -- the OFFSET fence PostgreSQL can expand every historical account before joining.
+ CROSS JOIN LATERAL (
+   SELECT detail.* FROM creation_push.account_details detail
+   WHERE detail.session_id=q.session_id OFFSET 0
+ ) d;
 -- The local link and formal record can arrive after the completion receipt, in either order.
 GRANT SELECT(local_pet_id) ON public.petwins_creation_sessions TO petwins_creation_writer;
 SET LOCAL ROLE petwins_creation_writer;
